@@ -1,0 +1,94 @@
+{
+  "path_base": "repository root",
+  "date": "2026-11-13",
+  "version": "1.8.1",
+  "observed_scene": {
+    "source": "Armature.001",
+    "selected": "a000_020422",
+    "target_bake_source": "Armature",
+    "target_clip_family": "a050_*",
+    "cause": "Missing match silently retained the previous target action; positional fallback could also select unrelated clips."
+  },
+  "verified_flow": {
+    "humanoid_retarget/__init__.py": "Source selection callback and hr.play_source call preview_source_and_target; missing clips show the existing rebake operator beside the target. Pausing remains available before validation.",
+    "humanoid_retarget/retarget.py": "Validate source provenance and unique name match, including Blender numeric duplicate suffixes; reject missing or ambiguous matches before changing animation state. No positional fallback.",
+    "humanoid_retarget/pipeline.py": "Two-hop bake records the original source after successful final bake."
+  },
+  "red": {
+    "selected": 5,
+    "failed": 4,
+    "passed": 1,
+    "failures": [
+      "different source accepted",
+      "unrelated positional clip accepted",
+      "missing clip did not raise",
+      "duplicate suffix plus reordered list selected wrong clip"
+    ]
+  },
+  "green": {
+    "command": "Blender --background --factory-startup --python-exit-code 1 --python tests/test_retarget_clip_selection.py",
+    "selected": 8,
+    "passed": 8,
+    "exit_code": 0,
+    "log": "tests/out/retarget-clip-green.log"
+  },
+  "focused": {
+    "functions": [
+      "test_metarig_same_clip",
+      "test_bake_displays_same_source_clip",
+      "test_source_clip_picker",
+      "test_playback_switches_target_clip"
+    ],
+    "functions_passed": 4,
+    "unittest_modules": [
+      "test_retarget_clip_selection",
+      "test_retarget_quaternion_keys"
+    ],
+    "unittests_selected": 9,
+    "unittests_passed": 9,
+    "exit_code": 0,
+    "log": "tests/out/retarget-clip-focused.log"
+  },
+  "regression": {
+    "selected": 30,
+    "passed": 28,
+    "failed": 2,
+    "failures": [
+      "test_metarig_root_reference_and_ik: the final hop removes horizontal root travel",
+      "test_mapping_root_reference_and_ik: ik stays off unless enabled"
+    ],
+    "baseline": "Both failures reproduced with HEAD plugin sources in an isolated temporary module directory. These paths were not changed.",
+    "logs": [
+      "tests/out/retarget-clip-all.log",
+      "tests/out/retarget-clip-baseline.log",
+      "tests/out/retarget-clip-baseline-ik.log"
+    ],
+    "status": "Concern: full suite is not green"
+  },
+  "installation": {
+    "anchor": "APPDATA/Blender Foundation/Blender/5.1/scripts/addons/humanoid_retarget",
+    "changed_files": [
+      "__init__.py",
+      "retarget.py",
+      "pipeline.py"
+    ],
+    "byte_equality": true,
+    "runtime_version": [
+      1,
+      8,
+      1
+    ],
+    "runtime_panel": "人形重定向 v1.8.1",
+    "settings_preserved": true,
+    "stale_target_rejected": true,
+    "reload": "Reloaded module functions and operator/panel classes through local Blender API; retained registered property classes and Scene.hr_settings."
+  },
+  "boundaries": {
+    "Static": "Passed",
+    "Runtime": "Passed: synthetic action evaluation, registrations and live mismatch guard",
+    "Visual": "NotRun",
+    "current_target_rebake": "NotRun: existing rebake operator is exposed; old user animation data retained",
+    "Build": "NotApplicable: Python plugin"
+  },
+  "temporary_diagnostics": []
+}

@@ -574,6 +574,7 @@ def retarget_through_human_metarig(source, target, options):
             for role in corrected
             if role in source_names
         ]
+        target["hr_retarget_from"] = source.name
         failed = False
         return report, delivered
     finally:

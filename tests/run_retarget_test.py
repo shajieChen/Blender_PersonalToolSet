@@ -681,6 +681,7 @@ def test_source_clip_picker():
     bpy.ops.object.mode_set(mode="OBJECT")
     source["hr_actions"] = short.name + "\n" + long.name
     settings = bpy.context.scene.hr_settings
+    settings.target = None
     settings.source = source
     check(settings.source_action in {short.name, long.name}, "dropdown lists an imported clip")
     settings.source_action = short.name
@@ -1714,6 +1715,9 @@ def test_metarig_same_clip():
     check(source.animation_data.action == action_b, "the source still shows the entry clip")
     check(all(action in {action_a, action_b} for action in shown), "intermediate actions are not source clips")
     check("ClipB" in target.animation_data.action.name, "the target shows the same entry clip")
+    from humanoid_retarget.retarget import target_action_for_source_clip
+    check(target["hr_retarget_from"] == source.name, "two-hop playback records the original source")
+    check(target_action_for_source_clip(source, target, action_b) == target.animation_data.action, "two-hop playback resolves the original clip")
     check(bpy.context.scene.frame_start == 3 and bpy.context.scene.frame_end == 3, "the timeline is the entry clip")
 
 

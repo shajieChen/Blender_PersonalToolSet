@@ -1,7 +1,7 @@
 bl_info = {
-    "name": "Humanoid Retarget v1.8.0",
+    "name": "Humanoid Retarget v1.8.1",
     "author": "Blender Plugin",
-    "version": (1, 8, 0),
+    "version": (1, 8, 1),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > 重定向",
     "description": "导入带动画的模型，自动绑定或映射到另一个人形，再导出",
@@ -37,6 +37,7 @@ from .retarget import (
     capture_reference,
     collect_actions,
     preview_source_and_target,
+    target_action_for_source_clip,
 )
 from .foot_ik import FootIKSettings
 from .joint_limits import (
@@ -200,7 +201,7 @@ def _on_source_changed(self, context):
     if self.source_action not in names:
         self.source_action = names[0] if names else "NONE"
     else:
-        _preview_selected_action(self, context, jump=True)
+        _on_source_action_changed(self, context)
     set_bone_sphere_display(self.source, self.show_bone_spheres)
     _apply_current_stand(self)
 
@@ -293,7 +294,12 @@ _on_draw_labels = _on_draw_gizmos
 
 
 def _on_source_action_changed(self, context):
-    _preview_selected_action(self, context, jump=True)
+    try:
+        _preview_selected_action(self, context, jump=True)
+    except RetargetError as exc:
+        if context.screen and context.screen.is_animation_playing:
+            bpy.ops.screen.animation_cancel(restore_frame=False)
+        _set_status(context, str(exc))
 
 
 def _pairs_from_settings(settings):
@@ -804,6 +810,9 @@ class HR_OT_play_source(Operator):
     bl_options = {"REGISTER"}
 
     def execute(self, context):
+        if context.screen and context.screen.is_animation_playing:
+            bpy.ops.screen.animation_cancel(restore_frame=False)
+            return {"FINISHED"}
         settings = context.scene.hr_settings
         if settings.source is None:
             self.report({"ERROR"}, "请先导入动画来源")
@@ -1244,6 +1253,11 @@ class HR_PT_panel(Panel):
         target_box.operator("hr.import_target_retarget", icon="ARMATURE_DATA")
         target_box.operator("hr.retarget_selected_mesh", icon="MOD_ARMATURE")
         target_box.prop(settings, "target")
+        selected_action = bpy.data.actions.get(settings.source_action)
+        if settings.source and settings.target and settings.source != settings.target and selected_action:
+            if target_action_for_source_clip(settings.source, settings.target, selected_action) is None:
+                target_box.label(text="目标缺少当前来源动画，请重新烘焙", icon="ERROR")
+                target_box.operator("hr.retarget_existing", icon="ACTION")
 
         map_box = layout.box()
         map_box.label(text="映射表")
