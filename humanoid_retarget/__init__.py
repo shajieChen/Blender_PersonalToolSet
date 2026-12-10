@@ -1,7 +1,7 @@
 bl_info = {
-    "name": "Humanoid Retarget v1.8.1",
+    "name": "Humanoid Retarget v1.8.2",
     "author": "Blender Plugin",
-    "version": (1, 8, 1),
+    "version": (1, 8, 2),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > 重定向",
     "description": "导入带动画的模型，自动绑定或映射到另一个人形，再导出",

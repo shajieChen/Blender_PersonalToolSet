@@ -17,6 +17,7 @@ import bpy
 from math import isfinite, pi
 from mathutils import Matrix, Quaternion, Vector
 
+from . import classify
 from .classify import CORE_ROLES, classify_armature, correct_chest_pairs, correct_deform_pairs, describe_roles, rig_height
 from copy import deepcopy
 
@@ -329,7 +330,7 @@ def _chain_vector(arm, roles, role, posed):
     return vector
 
 
-def _anatomical_roles(arm, fallback):
+def _anatomical_roles(arm, fallback, *, classified=None, skinned=None):
     """Body axes follow the mapping when it already names hips, head and both arms.
 
     Auto classification is only used when that mapping is incomplete. A chibi
@@ -344,7 +345,7 @@ def _anatomical_roles(arm, fallback):
 
     if _complete(fallback):
         return fallback
-    found = classify_armature(arm)
+    found = classified if classified is not None else classify_armature(arm, skinned=skinned)
     if _complete(found):
         return found
     return fallback
@@ -396,7 +397,7 @@ def _use_chain_twist(options, role):
     return role in _FOREARM_CHAIN_TWIST_ROLES and bool(getattr(options, "forearm_chain_twist", True))
 
 
-def _apply_body_orientations(src, tgt, pairs, options):
+def _apply_body_orientations(src, tgt, pairs, options, *, body_matrices=None):
     """Point each target limb at the source chain. Forearms also keep chain roll.
 
     matrix_basis is parent-relative, so a spine parented to a root rotator would
@@ -408,8 +409,12 @@ def _apply_body_orientations(src, tgt, pairs, options):
     """
     src_roles = {role: source_name for role, source_name, _target_name in pairs}
     tgt_roles = {role: target_name for role, _source_name, target_name in pairs}
-    source_body = _body_matrix(src, _anatomical_roles(src, src_roles))
-    target_body = _body_matrix(tgt, _anatomical_roles(tgt, tgt_roles))
+    if body_matrices is None:
+        body_matrices = (
+            _body_matrix(src, _anatomical_roles(src, src_roles)),
+            _body_matrix(tgt, _anatomical_roles(tgt, tgt_roles)),
+        )
+    source_body, target_body = body_matrices
     absolute = options.reference != "CURRENT"
     data = options.reference_data or {}
     for _role, _source_name, target_name in pairs:
@@ -586,7 +591,7 @@ def _reference_for(src, tgt, source_name, target_name, options):
     return src_basis, tgt_basis, src_head, tgt_head
 
 
-def _pairs_from_options(src, tgt, options):
+def _pairs_from_options(src, tgt, options, *, src_roles=None, tgt_roles=None):
     if options.pairs:
         pairs = []
         for role, source_name, target_name in options.pairs:
@@ -594,7 +599,7 @@ def _pairs_from_options(src, tgt, options):
                 raise RetargetError(f"映射里的骨骼不存在: {role} {source_name} -> {target_name}")
             pairs.append((role, source_name, target_name))
     else:
-        pairs = build_pairs(src, tgt)
+        pairs = build_pairs(src, tgt, src_roles=src_roles, tgt_roles=tgt_roles)
     roles = {role for role, _source_name, _target_name in pairs}
     missing = [role for role in CORE_ROLES if role not in roles]
     if missing:
@@ -713,7 +718,7 @@ _IK_CHAIN_ROLES = (
 )
 
 
-def _prepare_retarget_geometry(src, tgt, pairs, options, scene, *, armature_coordinates=False, extra_arm_chains=False):
+def _prepare_retarget_geometry(src, tgt, pairs, options, scene, *, armature_coordinates=False, extra_arm_chains=False, body_matrices=None):
     src_roles = {role: name for role, name, _t in pairs}
     tgt_roles = {role: name for role, _s, name in pairs}
     if "hips" not in src_roles or "hips" not in tgt_roles:
@@ -729,8 +734,12 @@ def _prepare_retarget_geometry(src, tgt, pairs, options, scene, *, armature_coor
 
     meters_per_unit = scene.unit_settings.scale_length or 1.0
     settings = options.foot_ik_settings
-    source_body = _body_matrix(src, _anatomical_roles(src, src_roles))
-    target_body = _body_matrix(tgt, _anatomical_roles(tgt, tgt_roles))
+    if body_matrices is None:
+        body_matrices = (
+            _body_matrix(src, _anatomical_roles(src, src_roles)),
+            _body_matrix(tgt, _anatomical_roles(tgt, tgt_roles)),
+        )
+    source_body, target_body = body_matrices
     try:
         source_space = build_motion_space(src, source_body, meters_per_unit, settings.floor_height_m)
         target_space = build_motion_space(tgt, target_body, meters_per_unit, settings.floor_height_m)
@@ -1077,7 +1086,7 @@ def _write_pose_scales(arm, preserved, unit):
         arm.pose.bones[name].scale = (1.0, 1.0, 1.0) if unit else scale
 
 
-def _prepare_pose_channels(src, tgt, pairs, options, scene):
+def _prepare_pose_channels(src, tgt, pairs, options, scene, *, body_matrices=None):
     if scene.render.fps <= 0 or scene.render.fps_base <= 0:
         raise RetargetError("姿势通道需要有效帧率")
 
@@ -1147,6 +1156,7 @@ def _prepare_pose_channels(src, tgt, pairs, options, scene):
             scene,
             armature_coordinates=True,
             extra_arm_chains=options.soft_repulsion,
+            body_matrices=body_matrices,
         )
 
         expected = []
@@ -1603,7 +1613,16 @@ def _bake_retarget(src, tgt, options=None, channel_state=None):
     options = options or RetargetOptions()
     if options.reference == "CURRENT" and not options.reference_data:
         raise RetargetError("已选择当前姿势作为零点，但还没有捕获参考姿势")
-    pairs = correct_deform_pairs(src, tgt, correct_chest_pairs(src, tgt, _pairs_from_options(src, tgt, options)))
+    source_classified = target_classified = None
+    if options.pairs:
+        pairs = _pairs_from_options(src, tgt, options)
+        target_skinned = classify.skinned_bone_names(tgt)
+    else:
+        source_classified = classify_armature(src)
+        target_skinned = classify.skinned_bone_names(tgt)
+        target_classified = classify_armature(tgt, skinned=target_skinned)
+        pairs = _pairs_from_options(src, tgt, options, src_roles=source_classified, tgt_roles=target_classified)
+    pairs = correct_deform_pairs(src, tgt, correct_chest_pairs(src, tgt, pairs), skinned=target_skinned)
     try:
         target_roles_record(tgt, pairs)
     except PresetError as exc:
@@ -1616,6 +1635,10 @@ def _bake_retarget(src, tgt, options=None, channel_state=None):
     if not actions:
         raise RetargetError("来源骨架上没有可烘焙的动画。")
 
+    body_matrices = (
+        _body_matrix(src, _anatomical_roles(src, src_roles, classified=source_classified)),
+        _body_matrix(tgt, _anatomical_roles(tgt, tgt_roles, classified=target_classified, skinned=target_skinned)),
+    )
     src_height = rig_height(src, src_roles)
     scale = rig_height(tgt, tgt_roles) / src_height if src_height > 1e-6 else 1.0
     scale = min(max(scale, 0.01), 100.0)
@@ -1640,13 +1663,13 @@ def _bake_retarget(src, tgt, options=None, channel_state=None):
                 channel_references,
                 preserved_scales,
             ) = _prepare_pose_channels(
-                src, tgt, pairs, options, bpy.context.scene
+                src, tgt, pairs, options, bpy.context.scene, body_matrices=body_matrices
             )
         except MotionSpaceError as exc:
             raise RetargetError(f"姿势通道空间构建失败: {exc}")
     elif use_foot_ik or use_hand_ik:
         try:
-            ik_geometry = _prepare_retarget_geometry(src, tgt, pairs, options, bpy.context.scene)
+            ik_geometry = _prepare_retarget_geometry(src, tgt, pairs, options, bpy.context.scene, body_matrices=body_matrices)
         except MotionSpaceError as exc:
             raise RetargetError(f"脚 IK 空间构建失败: {exc}")
     ik_settings = options.foot_ik_settings
@@ -1721,7 +1744,7 @@ def _bake_retarget(src, tgt, options=None, channel_state=None):
                         src, tgt, src_name, tgt_name, options
                     )
                     references[tgt_name] = (src_head, tgt_head)
-                _apply_body_orientations(src, tgt, pairs, options)
+                _apply_body_orientations(src, tgt, pairs, options, body_matrices=body_matrices)
                 bpy.context.view_layer.update()
                 hip_role = next(pair for pair in pairs if pair[0] == "hips")
                 src_head, tgt_head = references[hip_role[2]]

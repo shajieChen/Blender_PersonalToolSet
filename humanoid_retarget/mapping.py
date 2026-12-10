@@ -15,9 +15,11 @@ class PresetError(RuntimeError):
 _NAME_RE = re.compile(r"[^\w\-]+", re.UNICODE)
 
 
-def build_pairs(src, tgt) -> list[tuple[str, str, str]]:
-    src_roles = classify_armature(src)
-    tgt_roles = classify_armature(tgt)
+def build_pairs(src, tgt, *, src_roles=None, tgt_roles=None) -> list[tuple[str, str, str]]:
+    if src_roles is None:
+        src_roles = classify_armature(src)
+    if tgt_roles is None:
+        tgt_roles = classify_armature(tgt)
     pairs = []
     for role in ALL_ROLES:
         if role in src_roles and role in tgt_roles:

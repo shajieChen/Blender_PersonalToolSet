@@ -111,6 +111,50 @@ def junk_names():
     return {role: f"Jnt_{index:02d}" for index, role in enumerate(roles)}
 
 
+def test_bake_scans_skin_weights_once():
+    from collections import Counter
+    from unittest.mock import patch
+
+    from humanoid_retarget import classify
+
+    names = {role: role for role in junk_names()}
+    source = build_biped("WeightedSource", names)
+    animate(source, names)
+    first = source.animation_data.action
+    second = first.copy()
+    first.use_fake_user = second.use_fake_user = True
+    source["hr_actions"] = f"{first.name}\n{second.name}"
+    target = build_biped("WeightedTarget", names)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for arm in (source, target):
+        mesh = bpy.data.meshes.new(f"{arm.name}Mesh")
+        mesh.from_pydata([(0, 0, 1)], [], [])
+        obj = bpy.data.objects.new(mesh.name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.parent = arm
+        obj.vertex_groups.new(name="hips").add([0], 1.0, "REPLACE")
+
+    pairs = [(role, name, name) for role, name in names.items() if role != "head"]
+    scan = classify.skinned_bone_names
+    scans = Counter()
+
+    def count_scan(arm):
+        scans[arm.name] += 1
+        return scan(arm)
+
+    with patch.object(classify, "skinned_bone_names", side_effect=count_scan):
+        for options in (
+            RetargetOptions(pairs=pairs),
+            RetargetOptions(pairs=pairs, foot_ik=True, joint_limits=True),
+            RetargetOptions(foot_ik=True),
+        ):
+            scans.clear()
+            _, baked = bake_retarget(source, target, options)
+            check(len(baked) == 2, "both source clips were baked")
+            check(all(tuple(action.frame_range) == (1.0, 10.0) for action in baked), "all frames were baked")
+            check(scans == {source.name: 1, target.name: 1}, f"one skin-weight scan per rig per bake: {dict(scans)}")
+
+
 def test_geometry_and_bake():
     print("--- geometry retarget ---")
     src_names = junk_names()
@@ -2009,6 +2053,7 @@ def main():
     test_bone_gizmos()
     test_split_parent_orientation()
     test_forearm_chain_twist_signs()
+    test_bake_scans_skin_weights_once()
     print("RETARGET_TEST_OK")
 
 

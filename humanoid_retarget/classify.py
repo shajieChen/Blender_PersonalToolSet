@@ -112,11 +112,11 @@ def correct_chest_pairs(src, tgt, pairs):
     return corrected
 
 
-def classify_armature(arm_obj: bpy.types.Object) -> dict[str, str]:
+def classify_armature(arm_obj: bpy.types.Object, *, skinned=None) -> dict[str, str]:
     """Return role -> bone name. Missing roles are omitted."""
     if arm_obj is None or arm_obj.type != "ARMATURE":
         return {}
-    by_name = classify_by_name(arm_obj)
+    by_name = classify_by_name(arm_obj, skinned=skinned)
     by_geo = classify_by_geometry(arm_obj)
     name_score = sum(1 for role in CORE_ROLES if role in by_name)
     geo_score = sum(1 for role in CORE_ROLES if role in by_geo)
@@ -170,9 +170,10 @@ def skinned_bone_names(arm_obj):
     return names
 
 
-def correct_deform_pairs(src, tgt, pairs):
+def correct_deform_pairs(src, tgt, pairs, *, skinned=None):
     """Use the weighted bone when a preset names an unweighted duplicate."""
-    skinned = skinned_bone_names(tgt)
+    if skinned is None:
+        skinned = skinned_bone_names(tgt)
     if not skinned:
         return list(pairs)
     by_key = {}
@@ -188,11 +189,12 @@ def correct_deform_pairs(src, tgt, pairs):
     return corrected
 
 
-def classify_by_name(arm_obj: bpy.types.Object) -> dict[str, str]:
+def classify_by_name(arm_obj: bpy.types.Object, *, skinned=None) -> dict[str, str]:
     found = {}
     used = set()
     bones = list(arm_obj.data.bones)
-    skinned = skinned_bone_names(arm_obj)
+    if skinned is None:
+        skinned = skinned_bone_names(arm_obj)
     for role, tokens in _NAME_TOKENS.items():
         token_set = set(tokens)
         matches = [bone for bone in bones if bone.name not in used and normalize_bone_name(bone.name) in token_set]

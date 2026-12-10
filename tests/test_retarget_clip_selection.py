@@ -87,11 +87,11 @@ class ClipSelectionTests(unittest.TestCase):
     def test_registration_metadata_and_repeated_lifecycle(self):
         import ast
         metadata = ast.literal_eval(ast.parse(Path(humanoid_retarget.__file__).read_text(encoding="utf-8")).body[0].value)
-        self.assertEqual(metadata["version"], (1, 8, 1))
-        self.assertTrue(metadata["name"].endswith("v1.8.1"))
+        self.assertEqual(metadata["version"], (1, 8, 2))
+        self.assertTrue(metadata["name"].endswith("v1.8.2"))
         for _ in range(2):
             humanoid_retarget.register()
-            self.assertEqual(humanoid_retarget.HR_PT_panel.bl_label, "人形重定向 v1.8.1")
+            self.assertEqual(humanoid_retarget.HR_PT_panel.bl_label, "人形重定向 v1.8.2")
             self.assertTrue(hasattr(bpy.types.Scene, "hr_settings"))
             humanoid_retarget.unregister()
             self.assertFalse(hasattr(bpy.types.Scene, "hr_settings"))

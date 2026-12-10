@@ -34,7 +34,7 @@ class RetargetQuaternionKeys(unittest.TestCase):
                 source.pose.bones["hips"].keyframe_insert("location", frame=frame)
             pairs = [(role, role, role) for role in CORE_ROLES]
 
-            def write_pose(src, tgt, mapping, options):
+            def write_pose(src, tgt, mapping, options, *, body_matrices):
                 for pose in tgt.pose.bones:
                     pose.rotation_mode = "QUATERNION"
                     pose.rotation_quaternion = (1., 0., 0., 0.)
